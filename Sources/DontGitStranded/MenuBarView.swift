@@ -151,7 +151,7 @@ struct MenuAlertRow: View {
     private var quickAction: (String, () async -> Void)? {
         if case .branch(let d) = alert.detail {
             if alert.kind == .unpushed { return ("Push", { await state.push(alert, d) }) }
-            if d.publishRemote != nil { return ("Publish", { await state.push(alert, d) }) }
+            if d.canPublish { return ("Publish", { await state.push(alert, d) }) }
         }
         return nil
     }

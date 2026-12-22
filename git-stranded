@@ -103,7 +103,19 @@ def check_repo(repo, stale_secs, now):
         elif remotes:
             n = git(repo, "rev-list", "--count", f"refs/heads/{branch}", "--not", "--remotes").strip()
             if n and int(n) > 0:
-                issues.append(("UNPUBLISHED", f"{branch}: {n} commit(s) not on any remote (no upstream)"))
+                # A remote branch with this name that this branch doesn't contain: a publish would be rejected.
+                clash = None
+                for ref in git(repo, "for-each-ref", "--format=%(refname)", "refs/remotes").split():
+                    short = ref[len("refs/remotes/"):]
+                    if "/" in short and short.split("/", 1)[1] == branch and \
+                            subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", ref, f"refs/heads/{branch}"],
+                                           capture_output=True).returncode != 0:
+                        clash = short
+                        break
+                if clash:
+                    issues.append(("UNPUBLISHED", f"{branch}: {n} commit(s) not on any remote; {clash} already has different commits under this name (a publish would be rejected)"))
+                else:
+                    issues.append(("UNPUBLISHED", f"{branch}: {n} commit(s) not on any remote (no upstream)"))
 
     # --- uncommitted changes, with age ---
     out = git(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all")

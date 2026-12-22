@@ -116,12 +116,18 @@ struct BranchDetail: Hashable {
     let totalCount: Int
     let remotes: [String]
     let remoteWebURL: URL?
+    /// A remote-tracking branch with this name that holds commits this branch doesn't have
+    /// (e.g. "origin/adam/x"). A publish would be rejected, so none is offered.
+    var conflictRef: String? = nil
 
     /// Remote to publish to when there's no live upstream.
     var publishRemote: String? {
         if let r = upstreamRemote, remotes.contains(r) { return r }
         return remotes.contains("origin") ? "origin" : remotes.first
     }
+
+    /// Whether a plain publish can succeed without rewriting the remote.
+    var canPublish: Bool { conflictRef == nil && publishRemote != nil }
 }
 
 struct UncommittedDetail: Hashable {
