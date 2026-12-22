@@ -16,7 +16,7 @@ struct AlertDetailView: View {
                 if state.isHidden(alert) { hiddenNotice }
                 actions
                 GroupBox {
-                    Text(alert.kind.explanation)
+                    Text(explanation)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                 } label: {
@@ -120,6 +120,15 @@ struct AlertDetailView: View {
         }
     }
 
+    private var explanation: String {
+        if case .branch(let d) = alert.detail, let ref = d.conflictRef {
+            return "These commits exist only on this Mac. \(ref) already has different commits under this branch name, "
+                + "so a publish would be rejected. Compare the two, or rebase onto the remote one, before pushing. "
+                + "Don't force-push over the remote unless you mean to replace it."
+        }
+        return alert.kind.explanation
+    }
+
     @ViewBuilder private var primaryActions: some View {
         switch alert.detail {
         case .branch(let d):
@@ -128,7 +137,7 @@ struct AlertDetailView: View {
                     Label("Push \(d.branch) to \(up)", systemImage: "arrow.up.circle.fill")
                 }
                 .buttonStyle(.borderedProminent)
-            } else if let remote = d.publishRemote {
+            } else if d.canPublish, let remote = d.publishRemote {
                 Button { Task { await state.push(alert, d) } } label: {
                     Label("Publish \(d.branch) to \(remote)", systemImage: "icloud.and.arrow.up")
                 }

@@ -162,6 +162,7 @@ enum Scanner {
                 var kind: AlertKind?
                 var commits: [CommitInfo] = []
                 var gone = false
+                var conflict: String?
 
                 if !upFull.isEmpty {
                     if track.contains("gone") {
@@ -174,7 +175,10 @@ enum Scanner {
                     }
                 } else if !remotes.isEmpty {
                     commits = log(path, [local, "--not", "--remotes"])
-                    if !commits.isEmpty { kind = .unpublished }
+                    if !commits.isEmpty {
+                        kind = .unpublished
+                        conflict = sameNameConflict(path, branch: branch)
+                    }
                 }
                 guard let kind, let oldest = commits.map(\.date).min() else { continue }
 
@@ -192,7 +196,8 @@ enum Scanner {
                                           upstreamRemoteRef: upRef.isEmpty ? nil : upRef,
                                           upstreamGone: gone,
                                           commits: Array(commits.prefix(maxListed)),
-                                          totalCount: n, remotes: remotes, remoteWebURL: webURL)
+                                          totalCount: n, remotes: remotes, remoteWebURL: webURL,
+                                          conflictRef: conflict)
                 add(kind, id: "\(common)|\(kind.rawValue)|\(branch)", title: title, since: oldest, .branch(detail))
             }
         }
@@ -258,6 +263,20 @@ enum Scanner {
         guard !p.isEmpty, let r = realpath(p, nil) else { return p }
         defer { free(r) }
         return String(cString: r)
+    }
+
+    /// A remote-tracking branch named `branch` that the local branch doesn't contain. Pushing the
+    /// local branch to that name would be rejected as non-fast-forward (or need a force push).
+    private static func sameNameConflict(_ repo: String, branch: String) -> String? {
+        for ref in Git.run(repo, ["for-each-ref", "--format=%(refname)", "refs/remotes"]).out.lines {
+            let short = String(ref.dropFirst("refs/remotes/".count))
+            guard let slash = short.firstIndex(of: "/"),
+                  String(short[short.index(after: slash)...]) == branch else { continue }
+            if !Git.run(repo, ["merge-base", "--is-ancestor", ref, "refs/heads/\(branch)"]).ok {
+                return short
+            }
+        }
+        return nil
     }
 
     private static func log(_ repo: String, _ revs: [String]) -> [CommitInfo] {

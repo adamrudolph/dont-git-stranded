@@ -162,6 +162,32 @@ final class ScannerTests: XCTestCase {
         XCTAssertTrue(alerts[0].title.hasPrefix("work:"), alerts[0].title)
     }
 
+    func testSameNameRemoteBranchWithDifferentCommitsIsNotPublishable() throws {
+        let remote = try makeBareRemote()
+        let repo = try makeRepo("clash")
+        try git(repo, "remote", "add", "origin", remote)
+        try git(repo, "push", "-q", "-u", "origin", "main")
+        // origin/dup gets one commit...
+        try git(repo, "checkout", "-qb", "dup", "main")
+        try write(repo + "/remote-side")
+        try git(repo, "add", "remote-side")
+        try git(repo, "commit", "-qm", "remote version", date: old)
+        try git(repo, "push", "-q", "origin", "dup")
+        // ...while this Mac has a different commit under the same name, with no upstream.
+        try git(repo, "reset", "-q", "--hard", "HEAD~1")
+        try write(repo + "/local-side")
+        try git(repo, "add", "local-side")
+        try git(repo, "commit", "-qm", "local version", date: old)
+        try git(repo, "checkout", "-q", "main")
+
+        let alerts = scan().filter { $0.repoName == "clash" && $0.kind == .unpublished }
+        let alert = try XCTUnwrap(alerts.first)
+        guard case .branch(let d) = alert.detail else { return XCTFail("expected branch detail") }
+        XCTAssertEqual(d.branch, "dup")
+        XCTAssertEqual(d.conflictRef, "origin/dup")
+        XCTAssertFalse(d.canPublish)
+    }
+
     func testSkipsExcludedFoldersAndHandlesWorktrees() throws {
         _ = try makeRepo("proj/node_modules/dep")
         let main = try makeRepo("main")

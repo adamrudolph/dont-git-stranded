@@ -28,7 +28,7 @@ extension AppState {
     func push(_ a: RepoAlert, _ d: BranchDetail) async {
         if a.kind == .unpushed, let remote = d.upstreamRemote, let ref = d.upstreamRemoteRef {
             await runGit("Push \(d.branch)", in: a.repoPath, [["push", remote, "refs/heads/\(d.branch):\(ref)"]])
-        } else if let remote = d.publishRemote {
+        } else if d.canPublish, let remote = d.publishRemote {
             await runGit("Publish \(d.branch) to \(remote)", in: a.repoPath, [["push", "-u", remote, "refs/heads/\(d.branch):refs/heads/\(d.branch)"]])
         }
     }
